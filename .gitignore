@@ -1,0 +1,10 @@
+__pycache__/
+*.py[cod]
+plantcare.db
+.env
+static/uploads/*
+!static/uploads/.gitkeep
+.venv/
+venv/
+
+vapid_private.pem

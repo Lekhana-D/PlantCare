@@ -1,0 +1,8 @@
+{% extends "base.html" %}{% block title %}{{ 'Create account' if mode == 'register' else 'Log in' }}{% endblock %}
+{% block content %}<section class="auth-layout"><div class="auth-photo"><img src="https://images.unsplash.com/photo-1497250681960-ef046c08a56e?w=1000" alt="Green houseplants"><div><p class="eyebrow">A little more green</p><h2>Care grows<br>beautiful things.</h2></div></div><div class="auth-form"><p class="eyebrow">{{ 'WELCOME TO PLANTCARE' if mode == 'register' else 'WELCOME BACK' }}</p><h1>{{ 'Create your account' if mode == 'register' else 'Come on in.' }}</h1><p class="muted">{{ 'Start keeping your plants and their care in one place.' if mode == 'register' else 'Your plants have been waiting.' }}</p>
+<form method="post" class="form-card">
+{% if mode == 'register' %}<label>Your name<input name="name" required placeholder="Your name" autocomplete="name"></label>{% endif %}
+<label>Email address<input type="email" name="email" required placeholder="you@example.com" autocomplete="email"></label>
+<label>Password<input type="password" name="password" required minlength="8" placeholder="At least 8 characters" autocomplete="{{ 'new-password' if mode == 'register' else 'current-password' }}"></label>
+<button class="button full" type="submit">{{ 'Create account' if mode == 'register' else 'Log in' }} ↗</button>
+</form><p class="form-switch">{% if mode == 'register' %}Already have an account? <a href="{{ url_for('login') }}">Log in</a>{% else %}New to PlantCare? <a href="{{ url_for('register') }}">Create an account</a>{% endif %}</p></div></section>{% endblock %}

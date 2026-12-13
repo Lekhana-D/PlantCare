@@ -1,0 +1,12 @@
+{% extends "base.html" %}{% block title %}{{ 'Edit plant' if plant else 'Add a plant' }}{% endblock %}{% block content %}
+<section class="form-page"><a class="text-link" href="{{ url_for('plants') }}">← Back to my plants</a><p class="eyebrow">YOUR COLLECTION</p><h1>{{ 'A little update.' if plant else 'Add a new plant.' }}</h1><p class="muted">Add the details that help you care for it.</p>
+<form method="post" enctype="multipart/form-data" class="form-card two-col">
+<label>Plant name<input name="name" required value="{{ plant.name if plant else '' }}" placeholder="e.g. Monstera"></label>
+<label>Category<select name="category">{% for c in ['Indoor','Outdoor','Succulent','Flowering','Herb','Tropical','Palm','Other'] %}<option {{ 'selected' if plant and plant.category == c else '' }}>{{ c }}</option>{% endfor %}</select></label>
+<label class="span-2">Short description<textarea name="description" rows="3" placeholder="A little note about your plant…">{{ plant.description if plant else '' }}</textarea></label>
+<label>Water every (days)<input type="number" name="watering_days" min="1" max="365" value="{{ plant.watering_days if plant else 7 }}"></label>
+<label>Fertilize every (days)<input type="number" name="fertilizer_days" min="1" max="365" value="{{ plant.fertilizer_days if plant else 30 }}"></label>
+<label>Last watered<input type="date" name="last_watered" value="{{ plant.last_watered.isoformat() if plant else '' }}"></label>
+<label>Last fertilized<input type="date" name="last_fertilized" value="{{ plant.last_fertilized.isoformat() if plant else '' }}"></label>
+<label class="span-2">Plant photograph<input type="file" name="image" accept="image/png,image/jpeg,image/webp"><small>JPG, PNG or WEBP · Maximum 5 MB{% if plant and plant.image %} · A photo is already saved; upload a new one to replace it.{% endif %}</small></label>
+<div class="span-2"><button class="button" type="submit">Save plant ↗</button></div></form></section>{% endblock %}
