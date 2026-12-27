@@ -1,4 +1,5 @@
 import os
+import requests
 from datetime import datetime, date, timedelta
 from functools import wraps
 from flask import Flask, render_template, redirect, url_for, request, flash, jsonify, abort, send_from_directory
@@ -6,6 +7,13 @@ from flask_sqlalchemy import SQLAlchemy
 from flask_login import LoginManager, UserMixin, login_user, logout_user, login_required, current_user
 from werkzeug.security import generate_password_hash, check_password_hash
 from werkzeug.utils import secure_filename
+from dotenv import load_dotenv
+from google import genai
+from google.genai import types
+load_dotenv()
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
+
+client = genai.Client(api_key=GEMINI_API_KEY) if GEMINI_API_KEY else None
 
 BASE_DIR = os.path.abspath(os.path.dirname(__file__))
 UPLOAD_FOLDER = os.environ.get("UPLOAD_FOLDER", os.path.join(BASE_DIR, "static", "uploads"))
@@ -199,10 +207,74 @@ def logout():
 @login_required
 def home():
     plants = Plant.query.filter_by(user_id=current_user.id).order_by(Plant.created_at.desc()).limit(4).all()
-    reminders = Reminder.query.join(Plant).filter(Plant.user_id == current_user.id, Reminder.completed == False).order_by(Reminder.due_date.asc()).limit(5).all()
+
+    reminders = Reminder.query.join(Plant).filter(
+        Plant.user_id == current_user.id,
+        Reminder.completed == False
+    ).order_by(Reminder.due_date.asc()).limit(5).all()
+
     total = Plant.query.filter_by(user_id=current_user.id).count()
-    completed = Reminder.query.join(Plant).filter(Plant.user_id == current_user.id, Reminder.completed == True).count()
-    return render_template("home.html", plants=plants, reminders=reminders, total=total, completed=completed, today=date.today())
+    completed = Reminder.query.join(Plant).filter(
+        Plant.user_id == current_user.id,
+        Reminder.completed == True
+    ).count()
+
+    # Seasonal recommendations
+    month = date.today().month
+
+    if month in [12, 1, 2]:
+        season_title = "A little extra care for winter."
+        season_description = "Cooler days call for a gentler approach to your indoor garden."
+        seasonal_tips = [
+            "Check the soil before watering. Many plants need less water during cooler months.",
+            "Keep plants away from cold drafts and chilly windows.",
+            "Make the most of available daylight by placing plants near bright windows.",
+            "Avoid heavy fertilising while many plants are growing more slowly."
+        ]
+    elif month in [3, 4, 5]:
+        season_title = "Help your plants through the summer."
+        season_description = "Warmer days mean paying closer attention to heat, light and moisture."
+        seasonal_tips = [
+            "Check soil moisture more frequently as warm weather can dry pots faster.",
+            "Protect delicate leaves from harsh afternoon sunlight.",
+            "Keep plants away from hot windows and direct heat.",
+            "Water according to soil moisture rather than a fixed daily schedule."
+        ]
+    elif month in [6, 7, 8, 9]:
+        season_title = "Thoughtful care for the rainy season."
+        season_description = "Humidity and rainfall make moisture management especially important."
+        seasonal_tips = [
+            "Check that pots and drainage holes are not holding excess water.",
+            "Allow the top layer of soil to dry when appropriate for your plant.",
+            "Ensure good airflow to help reduce fungal problems.",
+            "Watch leaves for unusual spots or signs of pests."
+        ]
+    else:
+        season_title = "A gentle transition for your plants."
+        season_description = "As the weather changes, observe what your plants need."
+        seasonal_tips = [
+            "Check soil moisture before watering.",
+            "Observe changes in sunlight and adjust plant placement if needed.",
+            "Remove dead or damaged leaves.",
+            "Check for pests and keep leaves clean."
+        ]
+
+    # Weather information
+    city = request.args.get("city", "Bengaluru").strip() or "Bengaluru"
+    weather = get_weather_data(city)
+
+    return render_template(
+        "home.html",
+        plants=plants,
+        reminders=reminders,
+        total=total,
+        completed=completed,
+        today=date.today(),
+        season_title=season_title,
+        season_description=season_description,
+        seasonal_tips=seasonal_tips,
+        weather=weather
+    )
 
 @app.route("/plants")
 @login_required
@@ -316,12 +388,34 @@ def plant_help():
     if request.method == "POST":
         image = save_upload(request.files.get("image"))
         issue = request.form.get("issue", "").strip()
+
         if not image and not issue:
             flash("Upload a photograph or describe the concern to continue.", "error")
         else:
-            flash("Your information has been received. Review the general guidance below; this tool does not provide a confirmed diagnosis.", "success")
-            return render_template("plant_help.html", uploaded=image, issue=issue, suggestions=make_suggestions(issue))
-    return render_template("plant_help.html", uploaded=None, issue="", suggestions=[])
+            suggestions = make_suggestions(issue)
+            diagnosis = ""
+
+            if image:
+                image_path = os.path.join(app.config["UPLOAD_FOLDER"], image)
+                diagnosis = analyze_plant_image(image_path, issue)
+
+            flash("Plant health guidance is ready.", "success")
+
+            return render_template(
+                "plant_help.html",
+                uploaded=image,
+                issue=issue,
+                suggestions=suggestions,
+                diagnosis=diagnosis
+            )
+
+    return render_template(
+        "plant_help.html",
+        uploaded=None,
+        issue="",
+        suggestions=[],
+        diagnosis=""
+    )
 
 def make_suggestions(issue):
     text = (issue or "").lower()
@@ -336,6 +430,151 @@ def make_suggestions(issue):
         suggestions = ["Check soil moisture before deciding to water.", "Provide the light conditions suitable for the plant species.", "Inspect leaves and stems for pests, spots or unusual changes.", "If the plant continues to decline, consult a local gardening expert."]
     return suggestions
 
+def get_weather_data(city):
+    try:
+        # Find the city's coordinates
+        geo_url = "https://geocoding-api.open-meteo.com/v1/search"
+        geo_response = requests.get(
+            geo_url,
+            params={"name": city, "count": 1, "language": "en", "format": "json"},
+            timeout=10
+        )
+        geo_response.raise_for_status()
+        locations = geo_response.json().get("results", [])
+
+        if not locations:
+            return {"error": "City not found. Please check the city name."}
+
+        location = locations[0]
+        latitude = location["latitude"]
+        longitude = location["longitude"]
+
+        # Get current weather
+        weather_url = "https://api.open-meteo.com/v1/forecast"
+        weather_response = requests.get(
+            weather_url,
+            params={
+                "latitude": latitude,
+                "longitude": longitude,
+                "current": "temperature_2m,relative_humidity_2m,precipitation,rain,weather_code",
+                "timezone": "auto"
+            },
+            timeout=10
+        )
+        weather_response.raise_for_status()
+        current = weather_response.json()["current"]
+
+        temperature = current["temperature_2m"]
+        humidity = current["relative_humidity_2m"]
+        rain = current["precipitation"]
+
+        tips = []
+
+        if temperature >= 35:
+            tips.append("High temperatures: protect plants from harsh afternoon sunlight.")
+        elif temperature <= 15:
+            tips.append("Cool weather: keep sensitive plants away from cold drafts.")
+
+        if rain > 0:
+            tips.append("Rain detected: check soil moisture before watering your plants.")
+
+        if humidity >= 80:
+            tips.append("High humidity: improve airflow around plants and watch for fungal growth.")
+        elif humidity <= 35:
+            tips.append("Low humidity: check whether moisture-loving plants need extra humidity.")
+
+        if not tips:
+            tips.append("Weather looks moderate. Check each plant's soil before watering.")
+
+        return {
+            "city": location["name"],
+            "temperature": temperature,
+            "humidity": humidity,
+            "rain": rain,
+            "tips": tips
+        }
+
+    except requests.RequestException:
+        return {"error": "Weather service is temporarily unavailable. Please try again."}
+    except (KeyError, ValueError):
+        return {"error": "Unable to read weather information right now."}
+    
+def analyze_plant_image(image_path, issue=""):
+    if not client:
+        return "Plant Doctor is currently unavailable. Please try again later."
+
+    import time
+
+    try:
+        with open(image_path, "rb") as image_file:
+            image_bytes = image_file.read()
+
+        extension = os.path.splitext(image_path)[1].lower()
+        mime_type = {
+            ".jpg": "image/jpeg",
+            ".jpeg": "image/jpeg",
+            ".png": "image/png",
+            ".webp": "image/webp"
+        }.get(extension)
+
+        if not mime_type:
+            return "Unsupported image format."
+
+        prompt = f"""
+        You are PlantCare's plant health assistant.
+        Examine the plant photograph and user observations.
+
+        User observations: {issue or "None provided."}
+
+        Explain:
+        1. Visible symptoms and possible plant identity.
+        2. Possible causes.
+        3. Treatment and care recommendations.
+        4. Prevention.
+
+        Do not claim a confirmed disease diagnosis.
+        Use simple language and clear headings.
+        """
+
+        models = [
+            "gemini-3.8-flash",
+            "gemini-3.7-flash",
+            "gemini-3.5-flash"
+        ]
+
+        for model in models:
+            try:
+                response = client.models.generate_content(
+                    model=model,
+                    contents=[
+                        prompt,
+                        types.Part.from_bytes(
+                            data=image_bytes,
+                            mime_type=mime_type
+                        )
+                    ]
+                )
+
+                if response.text:
+                    app.logger.info("Plant Doctor used model: %s", model)
+                    return response.text
+
+            except Exception as error:
+                status = getattr(error, "code", None) or getattr(error, "status_code", None)
+
+                if status in (429, 500, 503, 504):
+                    app.logger.warning("Model %s unavailable (%s). Trying next model.", model, status)
+                    time.sleep(2)
+                    continue
+
+            raise
+
+        return "Plant Doctor is temporarily unavailable. Please try again later."
+
+    except Exception:
+        app.logger.exception("Plant Doctor image analysis failed")
+        return "We couldn't analyse this photograph right now. Please try again."
+    
 @app.route("/journal", methods=["GET", "POST"])
 @login_required
 def journal():

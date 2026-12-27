@@ -4,3 +4,6 @@ Flask-Login==0.6.3
 pywebpush==2.0.3
 APScheduler==3.11.0
 gunicorn==23.0.0
+google-genai
+python-dotenv
+requests

@@ -1,4 +1,92 @@
-{% extends "base.html" %}{% block title %}Plant help{% endblock %}{% block content %}<section class="form-page"><p class="eyebrow">A SECOND PAIR OF EYES</p><h1>Something on your plant?</h1><p class="muted">Share a photo and tell us what you've noticed. PlantCare offers general care suggestions, not a confirmed diagnosis.</p>
-<form method="post" enctype="multipart/form-data" class="form-card"><label>Upload a plant photograph<input type="file" name="image" accept="image/png,image/jpeg,image/webp"><small>JPG, PNG or WEBP · Maximum 5 MB</small></label><label>What have you noticed?<textarea name="issue" rows="4" placeholder="For example: some leaves are turning yellow…">{{ issue }}</textarea></label><button class="button" type="submit">Get care suggestions ↗</button></form>
-{% if uploaded %}<div class="suggestion-panel"><h2>Your uploaded photo</h2><img class="help-preview" src="{{ url_for('uploaded_file', filename=uploaded) }}" alt="Uploaded plant"><p>{{ issue }}</p></div>{% endif %}
-{% if suggestions %}<div class="suggestion-panel"><p class="eyebrow">GENERAL CARE CHECKLIST</p><h2>Things to check</h2><ul>{% for s in suggestions %}<li>{{ s }}</li>{% endfor %}</ul><p class="muted tiny">These suggestions are general guidance. They are not generated from automated image recognition and cannot replace advice from a qualified horticulture professional.</p></div>{% endif %}</section>{% endblock %}
+{% extends "base.html" %}
+
+{% block title %}Plant Doctor{% endblock %}
+
+{% block content %}
+<section class="form-page plant-doctor-page">
+
+    <p class="eyebrow">PLANTCARE · PLANT HEALTH</p>
+
+    <h1>Let's help your plant feel better.</h1>
+
+    <p class="muted">
+        Every plant has a story. Share a photograph and describe
+        what you've noticed so we can help you understand its needs.
+    </p>
+
+    <form method="post" enctype="multipart/form-data" class="form-card">
+
+        <label>
+            A photograph of your plant
+            <input
+                type="file"
+                name="image"
+                accept="image/png,image/jpeg,image/webp"
+            >
+            <small>JPG, PNG or WEBP · Maximum 5 MB</small>
+        </label>
+
+        <label>
+            What changes have you noticed?
+            <textarea
+                name="issue"
+                rows="4"
+                placeholder="Yellow leaves, brown edges, spots, drooping..."
+            >{{ issue }}</textarea>
+        </label>
+
+        <button class="button" type="submit">
+            Get plant care guidance ↗
+        </button>
+
+    </form>
+
+    {% if uploaded %}
+    <div class="suggestion-panel">
+        <p class="eyebrow">YOUR PLANT</p>
+        <h2>Uploaded photograph</h2>
+
+        <img
+            class="help-preview"
+            src="{{ url_for('uploaded_file', filename=uploaded) }}"
+            alt="Uploaded plant photograph"
+        >
+
+        <p>{{ issue }}</p>
+    </div>
+    {% endif %}
+
+    {% if diagnosis %}
+<div class="suggestion-panel">
+    <p class="eyebrow">PLANT DOCTOR · GEMINI AI</p>
+    <h2>Plant health analysis</h2>
+    <div class="diagnosis-result">
+        {{ diagnosis }}
+    </div>
+    <p class="muted tiny">
+        AI-generated guidance may not always be accurate.
+        This is not a confirmed professional diagnosis.
+    </p>
+</div>
+{% endif %}
+
+    {% if suggestions %}
+    <div class="suggestion-panel">
+        <p class="eyebrow">PLANT HEALTH NOTES</p>
+        <h2>What you can check</h2>
+
+        <ul>
+            {% for s in suggestions %}
+            <li>{{ s }}</li>
+            {% endfor %}
+        </ul>
+
+        <p class="muted tiny">
+            These are general care suggestions based on your
+            written symptoms, not a confirmed plant disease diagnosis.
+        </p>
+    </div>
+    {% endif %}
+
+</section>
+{% endblock %}
